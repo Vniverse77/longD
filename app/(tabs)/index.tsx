@@ -1,98 +1,247 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+/**
+ * Chats Screen (Home)
+ * Telegram-style chat list with glass header, search, and floating button
+ */
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import React, { useState, useCallback } from "react";
+import {
+  View,
+  StyleSheet,
+  FlatList,
+  RefreshControl,
+  StatusBar,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
+import Animated, {
+  useAnimatedScrollHandler,
+  useSharedValue,
+  useAnimatedStyle,
+  interpolate,
+  Extrapolation,
+} from "react-native-reanimated";
 
-export default function HomeScreen() {
+import { useColorScheme } from "@/hooks/use-color-scheme";
+import { Colors, Spacing } from "@/constants/theme";
+import { Chat } from "@/types";
+import { getSortedChats } from "@/constants/mockData";
+
+import { ThemedText } from "@/components/themed-text";
+import { ThemedView } from "@/components/themed-view";
+import { SearchBar } from "@/components/ui/SearchBar";
+import { FloatingButton } from "@/components/ui/FloatingButton";
+import { ChatListItem } from "@/components/chat/ChatListItem";
+
+const AnimatedFlatList = Animated.createAnimatedComponent(FlatList<Chat>);
+
+export default function ChatsScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const colorScheme = useColorScheme() ?? "light";
+  const colors = Colors[colorScheme];
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
+  const [chats, setChats] = useState<Chat[]>(getSortedChats());
+
+  const scrollY = useSharedValue(0);
+
+  // Scroll handler for header animation
+  const scrollHandler = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      scrollY.value = event.contentOffset.y;
+    },
+  });
+
+  // Animated header style
+  const headerAnimatedStyle = useAnimatedStyle(() => {
+    const opacity = interpolate(
+      scrollY.value,
+      [0, 50],
+      [0, 1],
+      Extrapolation.CLAMP,
+    );
+
+    return {
+      borderBottomWidth: opacity,
+      borderBottomColor: colors.border,
+    };
+  });
+
+  // Filter chats based on search query
+  const filteredChats = searchQuery
+    ? chats.filter(
+        (chat) =>
+          chat.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          chat.lastMessage?.text
+            ?.toLowerCase()
+            .includes(searchQuery.toLowerCase()),
+      )
+    : chats;
+
+  // Pull to refresh
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    // Simulate refresh
+    setTimeout(() => {
+      setChats(getSortedChats());
+      setRefreshing(false);
+    }, 1000);
+  }, []);
+
+  // Navigate to new chat
+  const handleNewChat = () => {
+    // TODO: Create new-chat screen
+    console.log("New chat pressed");
+  };
+
+  // Render chat item
+  const renderChatItem = useCallback(
+    ({ item }: { item: Chat }) => <ChatListItem chat={item} />,
+    [],
+  );
+
+  // Key extractor
+  const keyExtractor = useCallback((item: Chat) => item.id, []);
+
+  // Item separator
+  const ItemSeparator = () => (
+    <View
+      style={[
+        styles.separator,
+        {
+          backgroundColor: colors.separator,
+          marginLeft: 82, // Avatar (56) + padding (16) + margin (10)
+        },
+      ]}
+    />
+  );
+
+  // Empty state
+  const EmptyState = () => (
+    <View style={styles.emptyContainer}>
+      <ThemedText style={styles.emptyTitle}>No Chats Yet</ThemedText>
+      <ThemedText
+        style={[styles.emptySubtitle, { color: colors.textSecondary }]}
+      >
+        Start a conversation by tapping the button below
+      </ThemedText>
+    </View>
+  );
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome Vniverse77!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+    <ThemedView style={styles.container}>
+      <StatusBar
+        barStyle={colorScheme === "dark" ? "light-content" : "dark-content"}
+        backgroundColor={colors.background}
+      />
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+      {/* Header */}
+      <Animated.View
+        style={[
+          styles.header,
+          {
+            paddingTop: insets.top,
+            backgroundColor: colors.background,
+          },
+          headerAnimatedStyle,
+        ]}
+      >
+        <View style={styles.headerContent}>
+          <ThemedText style={styles.headerTitle}>Chats</ThemedText>
+        </View>
+
+        {/* Search Bar */}
+        <SearchBar
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          placeholder="Search chats..."
+        />
+      </Animated.View>
+
+      {/* Chat List */}
+      <AnimatedFlatList
+        data={filteredChats}
+        renderItem={renderChatItem}
+        keyExtractor={keyExtractor}
+        onScroll={scrollHandler}
+        scrollEventThrottle={16}
+        contentContainerStyle={[
+          styles.listContent,
+          {
+            paddingTop: insets.top + 110, // Header height
+            paddingBottom: insets.bottom + 100, // FAB + tab bar
+          },
+        ]}
+        ItemSeparatorComponent={ItemSeparator}
+        ListEmptyComponent={EmptyState}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+            progressViewOffset={insets.top + 110}
+          />
+        }
+        showsVerticalScrollIndicator={false}
+      />
+
+      {/* Floating Action Button */}
+      <FloatingButton
+        icon="pencil"
+        onPress={handleNewChat}
+        style={{
+          bottom: insets.bottom + 80, // Above tab bar
+        }}
+      />
+    </ThemedView>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  container: {
+    flex: 1,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
+  header: {
+    position: "absolute",
+    top: 0,
     left: 0,
-    position: 'absolute',
+    right: 0,
+    zIndex: 100,
+  },
+  headerContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.xs,
+  },
+  headerTitle: {
+    fontSize: 34,
+    fontWeight: "bold",
+  },
+  listContent: {
+    flexGrow: 1,
+  },
+  separator: {
+    height: StyleSheet.hairlineWidth,
+  },
+  emptyContainer: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: Spacing.xxl,
+    paddingTop: 100,
+  },
+  emptyTitle: {
+    fontSize: 20,
+    fontWeight: "600",
+    marginBottom: Spacing.sm,
+  },
+  emptySubtitle: {
+    fontSize: 15,
+    textAlign: "center",
   },
 });
